@@ -1,0 +1,13 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "costmap_demo",
+    srcs = ["costmap_demo.cc"],
+    deps = ["//modules/costmap:costmap"],
+)
+
+cc_binary(
+    name = "costmap_debug",
+    srcs = ["costmap_debug.cc"],
+    deps = ["//modules/costmap:costmap"],
+)

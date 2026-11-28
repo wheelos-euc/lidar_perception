@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Costmap 调试</title>
+  <style>
+    body { font: 14px sans-serif; color: #e6edf3; background: #101820; margin: 20px; }
+    main { display: flex; flex-wrap: wrap; gap: 20px; }
+    canvas { width: min(80vh, 85vw); height: min(80vh, 85vw); background: #222; image-rendering: pixelated; }
+    aside { max-width: 420px; line-height: 1.6; }
+    button, select, input { margin: 4px; }
+    #warning { color: #ffc966; font-weight: bold; }
+    #info, #hover { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Costmap 离线调试</h1>
+  <p>选择由 costmap_debug 生成的 JSON；数据仅在浏览器本地处理。</p>
+  <input id="file" type="file" accept=".json,application/json">
+  <p id="warning">请先选择调试数据。</p>
+  <main>
+    <canvas id="canvas" width="800" height="800"></canvas>
+    <aside>
+      <button id="prev">上一帧</button><button id="next">下一帧</button>
+      <input id="frame" type="range" min="0" max="0" value="0">
+      <br>
+      <label>栅格
+        <select id="layer">
+          <option value="cost">膨胀代价</option>
+          <option value="inflation">几何膨胀层（含未知区域）</option>
+          <option value="score">占据积分</option>
+          <option value="observations">本帧射线</option>
+        </select>
+      </label>
+      <label><input id="points" type="checkbox" checked>点云采样</label>
+      <p>代价：灰=未知，白=空闲，红=障碍，紫=内切，黄=膨胀。未知保持未知；单独的膨胀层不代表已观测。
+         射线：灰=无观测，蓝=清除，红=命中，紫=同帧冲突。</p>
+      <p>点云：青=高度切片内，深灰=切片外；只显示采样点，计算使用全部点。蓝圈=车体原点，青十字=传感器。</p>
+      <div id="info"></div><hr><div id="hover">将鼠标移到栅格上查看数值。</div>
+    </aside>
+  </main>
+  <script>
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const canvas = $("canvas"), ctx = canvas.getContext("2d");
+  let data = null;
+  const frameIndex = () => Number($("frame").value);
+  function color(value, layer) {
+    if (layer === "observations") return ["#3c4650", "#3ca7e8", "#fa5555", "#c878ff"][value] || "#000";
+    if (layer === "score") {
+      if (value === 50) return "#66717b";
+      const shade = Math.round(255 * (1 - value / 100));
+      return `rgb(255,${shade},${shade})`;
+    }
+    if (value === 255) return "#66717b";
+    if (value === 254) return "#f43f3f";
+    if (value === 253) return "#b967ea";
+    if (value === 0) return "#f5f5f5";
+    return `rgb(255,${Math.round(235 - value * 0.5)},35)`;
+  }
+  function render() {
+    if (!data) return;
+    const f = data.frames[frameIndex()], w = data.size_x, h = data.size_y;
+    const layer = $("layer").value, grid = f[layer];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const cellW = canvas.width / w, cellH = canvas.height / h;
+    for (let y = 0; y < h; ++y) {
+      for (let x = 0; x < w; ++x) {
+        ctx.fillStyle = color(grid[y * w + x], layer);
+        ctx.fillRect(x * cellW, (h - 1 - y) * cellH, Math.ceil(cellW), Math.ceil(cellH));
+      }
+    }
+    const screen = (x, y) => [(x - f.origin[0]) / data.resolution * cellW,
+      canvas.height - (y - f.origin[1]) / data.resolution * cellH];
+    if ($("points").checked) {
+      for (const p of f.points) {
+        const [x, y] = screen(p[0], p[1]);
+        ctx.fillStyle = p[2] >= data.min_height && p[2] <= data.max_height ? "#00d8e5" : "#59646d";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    const [rx, ry] = screen(f.pose[0], f.pose[1]);
+    ctx.strokeStyle = "#004dff"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(rx, ry, Math.max(3, data.inscribed_radius / data.resolution * cellW), 0, 2 * Math.PI); ctx.stroke();
+    const sensor = data.sensor_origin || [0, 0], yaw = f.pose[2];
+    const [sx, sy] = screen(f.pose[0] + Math.cos(yaw) * sensor[0] - Math.sin(yaw) * sensor[1],
+      f.pose[1] + Math.sin(yaw) * sensor[0] + Math.cos(yaw) * sensor[1]);
+    ctx.fillStyle = "#00d8e5"; ctx.fillRect(sx - 3, sy - 1, 7, 3); ctx.fillRect(sx - 1, sy - 3, 3, 7);
+    $("info").textContent = `帧 ${frameIndex() + 1}/${data.frames.length}\n输入时间(ns): ${f.time_ns}\n输入点: ${f.point_count}；显示采样: ${f.points.length}\n原点: ${f.origin.join(", ")}\n位姿: ${f.pose.join(", ")}\n分辨率: ${data.resolution}；高度切片: ${data.min_height} ~ ${data.max_height}`;
+  }
+  $("file").addEventListener("change", async event => {
+    try {
+      const file = event.target.files[0];
+      if (!file) return;
+      const parsed = JSON.parse(await file.text());
+      if (parsed.version !== 2 || !["static-sensor", "odom-base"].includes(parsed.mode) ||
+          !Number.isInteger(parsed.size_x) || !Number.isInteger(parsed.size_y) ||
+          parsed.size_x <= 0 || parsed.size_y <= 0 || !(parsed.resolution > 0) ||
+          !Array.isArray(parsed.frames) || !parsed.frames.length ||
+          parsed.frames.some(f => !["cost", "inflation", "score", "observations"].every(k =>
+            Array.isArray(f[k]) && f[k].length === parsed.size_x * parsed.size_y))) {
+        throw new Error("无效或不支持的调试数据");
+      }
+      data = parsed;
+      $("frame").max = data.frames.length - 1; $("frame").value = 0;
+      $("warning").textContent = data.mode === "static-sensor"
+        ? "仅传感器坐标诊断：每帧重置；无 ODOM、外参、地面/重力标定，不能用于车辆安全结论。"
+        : "ODOM/base 回放：需独立验证位姿、时间同步、外参、地面和足迹；显示不等于安全验证。";
+      render();
+    } catch (e) { data = null; $("warning").textContent = `读取失败：${e.message}`; }
+  });
+  for (const id of ["frame", "layer", "points"]) $(id).addEventListener("input", render);
+  $("prev").onclick = () => { $("frame").value = Math.max(0, frameIndex() - 1); render(); };
+  $("next").onclick = () => { $("frame").value = Math.min(data ? data.frames.length - 1 : 0, frameIndex() + 1); render(); };
+  canvas.addEventListener("mousemove", event => {
+    if (!data) return;
+    const box = canvas.getBoundingClientRect(), f = data.frames[frameIndex()];
+    const x = Math.floor((event.clientX - box.left) / box.width * data.size_x);
+    const y = data.size_y - 1 - Math.floor((event.clientY - box.top) / box.height * data.size_y);
+    if (x < 0 || y < 0 || x >= data.size_x || y >= data.size_y) return;
+    const i = y * data.size_x + x;
+    const wx = f.origin[0] + (x + 0.5) * data.resolution;
+    const wy = f.origin[1] + (y + 0.5) * data.resolution;
+    $("hover").textContent = `格子 (${x}, ${y})；中心 (${wx.toFixed(3)}, ${wy.toFixed(3)})\n代价 ${f.cost[i]}；膨胀 ${f.inflation[i]}；积分 ${f.score[i]}；射线标记 ${f.observations[i]}`;
+  });
+  </script>
+</body>
+</html>

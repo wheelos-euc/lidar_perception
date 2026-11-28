@@ -1,0 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "costmap",
+    srcs = ["costmap.cc"],
+    hdrs = ["costmap.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "costmap_test",
+    size = "small",
+    srcs = ["costmap_test.cc"],
+    deps = [":costmap"],
+)

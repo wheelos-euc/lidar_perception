@@ -1,6 +1,8 @@
 # WheelOS Lidar Perception
 
 Independent `wheelos_lidar_perception` capability module containing `lidar_object_detection`, `lidar_semantic_segmentation`, `lidar_fusion`.
+The standalone [`costmap` prototype](modules/costmap/README.md) is not yet an
+integrated perception component.
 
 The source layout, C++ includes and Proto import paths retain `modules/...`.
 Components and tests remain individually selectable; sharing a package does
