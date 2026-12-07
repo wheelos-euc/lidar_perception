@@ -1,0 +1,191 @@
+syntax = "proto2";
+
+package apollo.lidar_traversability;
+
+import "wheelos_msgs/basic_msgs/header.proto";
+
+// Experimental only. All parameters must be supplied by the operator.
+message CurbDiagnosticConfig {
+  optional double min_height_m = 1;
+  optional double max_height_m = 2;
+  optional double min_vertical_span_m = 3;
+  optional double max_abs_normal_z = 4;
+  optional double max_plane_eigenvalue_ratio = 5;
+  optional double line_inlier_distance_m = 6;
+  optional double max_line_gap_m = 7;
+  optional double min_line_length_m = 8;
+  optional uint32 min_face_points = 9;
+  optional uint32 min_line_points = 10;
+  optional uint32 max_candidates = 11;
+  optional uint32 ransac_iterations = 12;
+  // "cell_vertical_face" (default) or "radial_step_polyline".
+  optional string mode = 13;
+  optional uint32 radial_sectors = 14;
+  optional double min_range_m = 15;
+  optional double max_range_m = 16;
+  optional double radial_step_window_m = 17;
+  optional double overheight_veto_height_m = 18;
+}
+
+message TraversabilityDiagnosticConfig {
+  optional string sensor_frame = 1;
+  optional string output_channel = 2;
+  // An explicit upstream assertion, not an IMU measurement or verification.
+  optional bool input_is_gravity_aligned = 3;
+  optional double sensor_height_m = 4;
+  optional double min_range_m = 5;
+  optional double max_range_m = 6;
+  optional uint32 max_points = 7;
+  optional double x_min_m = 8;
+  optional double x_max_m = 9;
+  optional double y_min_m = 10;
+  optional double y_max_m = 11;
+  optional double cell_size_m = 12;
+  optional double max_slope_gradient = 13;
+  optional double max_roughness_m = 14;
+  optional double max_step_m = 15;
+  optional double max_depression_depth_m = 16;
+  optional double polar_min_range_m = 17;
+  optional double polar_max_range_m = 18;
+  optional bool publish_point_indices = 19;
+  optional CurbDiagnosticConfig curb = 20;
+  // Multiplier from sensor integer reflectance to Patchwork++ intensity units.
+  optional double intensity_scale = 21;
+  // Required only when input_is_gravity_aligned is false. The input must be
+  // already calibrated into sensor_frame; raw accelerometer data is not enough.
+  optional string gravity_channel = 22;
+  optional double max_gravity_skew_sec = 23;
+  optional string aligned_frame = 24;
+  optional bool gate_ground_with_surface = 25;
+  optional bool all_point_obstacle_risk = 26;
+  optional double min_obstacle_height_m = 27;
+  optional double max_obstacle_height_m = 28;
+  // Enable the ray-band proxy only; it is not validated coverage.
+  optional bool enable_visibility_coverage = 29;
+}
+
+message CalibratedGravityDirection {
+  optional string sensor_frame = 1;
+  optional double timestamp_sec = 2;
+  optional double up_x = 3;
+  optional double up_y = 4;
+  optional double up_z = 5;
+  // An explicit false invalidates buffered samples for this sensor frame.
+  optional bool valid = 6;
+  optional string calibration_version = 7;
+}
+
+// Converts an opt-in LocalizationEstimate orientation into a diagnostic
+// gravity direction. The operator must verify the source and its conventions.
+message LocalizationGravityConfig {
+  optional string output_channel = 1;
+  optional string sensor_frame = 2;
+  optional string source_module = 3;
+  optional string calibration_version = 4;
+  // Rotation from the LiDAR frame to the localization IMU frame.
+  optional double imu_from_lidar_w = 5;
+  optional double imu_from_lidar_x = 6;
+  optional double imu_from_lidar_y = 7;
+  optional double imu_from_lidar_z = 8;
+  optional double quaternion_norm_tolerance = 9;
+  // Assert that the selected source provides gravity-referenced IMU-to-ENU
+  // orientations and a reliable timestamp. This is not a quality check.
+  optional bool source_contract_asserted = 10;
+}
+
+message DiagnosticCell {
+  // x-major: id = x_index * ny + y_index.
+  optional uint32 id = 1;
+  optional double elevation_z_m = 2;
+  optional bool terrain_candidate = 3;
+  // See lidar_fusion/core/terrain/traversability.h; this component sets only
+  // measured-return risk. Zero does not imply observed or free.
+  optional uint32 risk_layers = 4;
+  optional bool risk_observed = 5;
+  optional bool risk_constrained_candidate = 6;
+  // Discrete ray intersections in all configured bands, not column coverage.
+  optional bool ray_band_proxy = 7;
+}
+
+message DiagnosticPolarHit {
+  // Bin 0 begins at -pi; bins advance counterclockwise in one-degree steps.
+  optional uint32 bin = 1;
+  optional float distance_m = 2;
+  optional uint32 source_point_index = 3;
+}
+
+message DiagnosticCurbCandidate {
+  optional uint32 cell_id = 1;
+  optional double x_m = 2;
+  optional double y_m = 3;
+  optional double z_m = 4;
+  optional double relative_height_m = 5;
+  optional double normal_x = 6;
+  optional double normal_y = 7;
+  optional double normal_z = 8;
+  repeated uint32 source_point_index = 9 [packed = true];
+}
+
+message DiagnosticCurbLine {
+  optional double x_begin_m = 1;
+  optional double y_begin_m = 2;
+  optional double x_end_m = 3;
+  optional double y_end_m = 4;
+  repeated uint32 candidate_index = 5 [packed = true];
+}
+
+message DiagnosticCurbPolyline {
+  repeated uint32 candidate_index = 1 [packed = true];
+  repeated double x_m = 2 [packed = true];
+  repeated double y_m = 3 [packed = true];
+  optional double length_m = 4;
+}
+
+// All output is frame-local diagnostic evidence, not free space or a safety
+// boundary. Missing cells and missing polar bins do not assert free space.
+message TraversabilityDiagnosticFrame {
+  optional apollo.common.Header source_header = 1;
+  optional string sensor_frame = 2;
+  optional double measurement_time_sec = 3;
+  optional bool input_is_gravity_aligned = 4;
+  optional uint32 point_count = 5;
+  // Applies to the ground/nonground lists; candidate provenance is always sent.
+  optional bool point_indices_included = 6;
+  repeated uint32 ground_point_index = 7 [packed = true];
+  repeated uint32 nonground_point_index = 8 [packed = true];
+  optional double x_min_m = 9;
+  optional double y_min_m = 10;
+  optional double cell_size_m = 11;
+  optional uint32 nx = 12;
+  optional uint32 ny = 13;
+  repeated DiagnosticCell cells = 14;
+  optional uint32 polar_bin_count = 15;
+  repeated DiagnosticPolarHit polar_hits = 16;
+  repeated DiagnosticCurbCandidate curb_candidates = 17;
+  optional DiagnosticCurbLine positive_y_line = 18;
+  optional DiagnosticCurbLine negative_y_line = 19;
+  optional double pipeline_elapsed_ms = 20;
+  optional bool curb_diagnostic_enabled = 21;
+  // This component has no validated coverage producer.
+  optional bool coverage_available = 22;
+  // Conversion, geometry, polar extraction and output construction; excludes
+  // Cyber publication and serialization after this value is set.
+  optional double adapter_elapsed_ms = 23;
+  optional float polar_min_range_m = 24;
+  optional float polar_max_range_m = 25;
+  optional double sensor_height_m = 26;
+  optional double intensity_scale = 27;
+  optional string geometry_frame = 28;
+  optional bool gravity_alignment_applied = 29;
+  optional double gravity_timestamp_sec = 30;
+  optional string gravity_calibration_version = 31;
+  // Input sensor frame to geometry frame, scalar-first quaternion.
+  repeated double rotation_wxyz = 32 [packed = true];
+  optional double surface_input_elapsed_ms = 33;
+  optional double surface_estimation_elapsed_ms = 34;
+  optional double risk_grid_elapsed_ms = 35;
+  optional double classification_elapsed_ms = 36;
+  repeated DiagnosticCurbPolyline curb_polylines = 37;
+  optional uint32 demoted_ground_points = 38;
+  optional bool ray_band_proxy_available = 39;
+}

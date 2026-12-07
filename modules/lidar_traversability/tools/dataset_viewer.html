@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>LiDAR ground segmentation diagnostic</title>
+  <style>
+    body { font: 14px sans-serif; color: #e2e8f0; background: #101923; margin: 16px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .views { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+    canvas { background: #182534; border: 1px solid #546377; max-width: 100%; }
+    button, select, input { font: inherit; }
+    pre { white-space: pre-wrap; }
+    .warning { color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <h2>LiDAR ground segmentation 地面分割诊断</h2>
+  <p class="warning">Semantic ground is a proxy, not physical traversability.
+    Out-of-range points are assigned non-ground without ground estimation.
+    Grid, polar and curb data are diagnostic only; missing coverage is UNKNOWN, not FREE.
+    Teal grid cells indicate single-origin multi-band visibility + terrain diagnostic (not vehicle safety FREE).</p>
+  <div class="controls">
+    <button id="prev">Previous 上一帧</button><button id="next">Next 下一帧</button>
+    <input id="frame" type="range" min="0" value="0">
+    <span id="title"></span>
+    <label>Color 颜色 <select id="mode">
+      <option value="errors">Semantic comparison TP/FP/FN</option>
+      <option value="prediction">Ground prediction 地面预测</option>
+      <option value="semantic">Raw semantic ID 原始类别</option>
+    </select></label>
+    <label>Filter <select id="filter">
+      <option value="all">All 全部</option><option value="fp">FP</option>
+      <option value="fn">FN</option><option value="tp">TP</option>
+      <option value="tn">TN</option><option value="ignored">Ignored</option>
+    </select></label>
+    <label>Raw ID <input id="raw-id" type="number" min="0" placeholder="all" style="width:60px"></label>
+    <label>Range 范围 <input id="range" type="range" min="10" max="160" value="80"> <span id="range-value"></span></label>
+    <label>Stride 步长 <input id="stride" type="number" min="1" value="1" style="width:60px"></label>
+    <label><input id="in-range" type="checkbox">Algorithm range only</label>
+    <label><input id="grid" type="checkbox">Grid evidence</label>
+    <label><input id="polar" type="checkbox">Polar hits</label>
+    <label><input id="curb" type="checkbox" checked>Curb candidates</label>
+  </div>
+  <p><span style="color:#36d978">TP ground</span> /
+    <span style="color:#f35e5e">FP non-ground predicted ground</span> /
+    <span style="color:#55aaff">FN ground predicted non-ground</span> /
+    <span style="color:#b0bec5">TN non-ground</span> /
+    <span style="color:#facc15">ignored/unknown label</span>.
+    Click a point for its original index. Display stride does not alter metrics.</p>
+  <div class="views">
+    <div>BEV 俯视: +X up, +Y left<br><canvas id="bev" width="800" height="800"></canvas></div>
+    <div>Side 侧视: +X right, +Z up<br><canvas id="side" width="800" height="400"></canvas></div>
+  </div>
+  <pre id="stats"></pre><pre id="detail">Click a point in the BEV to inspect it.</pre>
+  <script src="manifest.js"></script><script src="viewer.js"></script>
+</body>
+</html>

@@ -1,8 +1,15 @@
 # WheelOS Lidar Perception
 
-Independent `wheelos_lidar_perception` capability module containing `lidar_object_detection`, `lidar_semantic_segmentation`, `lidar_fusion`.
+Independent `wheelos_lidar_perception` capability module containing
+`lidar_object_detection`, `lidar_semantic_segmentation`, `lidar_fusion`, and the
+CPU geometry path in `lidar_traversability`.
 The standalone [`costmap` prototype](modules/costmap/README.md) is not yet an
 integrated perception component.
+
+`lidar_traversability` keeps traditional ground/terrain geometry separate from
+neural semantic segmentation. It reuses the terrain estimator and provides an
+opt-in diagnostic point-cloud component; it does not change `lidar_fusion`
+runtime behavior or publish safety-qualified free space.
 
 The source layout, C++ includes and Proto import paths retain `modules/...`.
 Components and tests remain individually selectable; sharing a package does

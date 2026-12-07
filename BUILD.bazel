@@ -20,6 +20,7 @@ pkg_filegroup(
         "//modules/lidar_fusion:package_files",
         "//modules/lidar_object_detection:package_files",
         "//modules/lidar_semantic_segmentation:package_files",
+        "//modules/lidar_traversability:package_files",
     ],
 )
 

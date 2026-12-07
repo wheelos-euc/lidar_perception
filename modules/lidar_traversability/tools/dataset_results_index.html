@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>LiDAR 数据集评测与逐帧查看</title>
+  <style>
+    body { font: 15px sans-serif; color: #e2e8f0; background: #101923; margin: 20px; }
+    a { color: #8fd5ea; } .warning { color: #fbbf24; }
+    table { border-collapse: collapse; margin: 12px 0; }
+    th, td { padding: 5px 10px; border: 1px solid #546377; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    label { margin-right: 12px; } input, select, button { font: inherit; }
+  </style>
+</head>
+<body>
+  <h1>LiDAR 数据集评测与逐帧查看</h1>
+  <p class="warning">点级语义地面代理，不是可通行性或车辆安全真值。原始强度、传感器高度未标定；
+    无真实 IMU/去畸变。FP 是非地面预测为地面（可能漏掉障碍），FN 是地面预测为非地面。</p>
+  <h2>全量点级结果</h2>
+  <table><thead><tr><th>数据集 / 口径</th><th>帧数</th><th>Precision</th><th>Recall</th>
+    <th>F1</th><th>FPR</th><th>FNR</th></tr></thead><tbody id="totals"></tbody></table>
+  <p>POSS 有效范围为水平半径 (2.7, 80] m；全点包含范围外直接归为非地面的点。
+    KITTI 道路口径包含 road、parking、sidewalk、other-ground、lane-marking；
+    terrain 口径另包含 terrain。KITTI 为既有全量报告的全点结果。</p>
+  <h2>POSS 全部逐帧：筛选、排序后点击查看</h2>
+  <p>点击帧号打开俯视/侧视，可筛选 FP、FN、类别 ID 与算法范围。
+    逐帧数字均为有效范围口径，FP/FN 是点数；分母为零时比率显示 —。
+    地形网格、极坐标和路沿数据未随全量标签导出，故不可显示。</p>
+  <label>序列 <select id="sequence"><option value="">全部</option></select></label>
+  <label>帧号 <input id="frame" placeholder="如 000358"></label>
+  <label>排序 <select id="sort">
+    <option value="sequence">序列和帧</option><option value="fp">FP 点数降序</option>
+    <option value="fn">FN 点数降序</option><option value="fpr">FPR 降序</option>
+    <option value="fnr">FNR 降序</option><option value="f1">F1 升序</option>
+  </select></label>
+  <button id="prev">上一页</button> <button id="next">下一页</button> <span id="page"></span>
+  <table><thead><tr><th>序列 / 帧</th><th>点数（全点）</th><th>TP</th><th>FP</th>
+    <th>FN</th><th>TN</th><th>F1</th><th>FPR</th><th>FNR</th></tr></thead><tbody id="frames"></tbody></table>
+  <h2>KITTI 逐帧</h2>
+  <p>全量报告只有聚合的地面指标和逐帧射线代理指标，没有逐帧预测标签；
+    不可将射线偏差当作地面误检漏检。以下为已有的三个可视化样例：
+    <span id="kitti-samples"></span>。其他帧可用以下命令从序列首帧回放生成，
+    后面的帧可能需要较长时间。输出目录必须不存在。</p>
+  <label>序列 <input id="kitti-sequence" value="00" maxlength="2" style="width:4em"></label>
+  <label>帧号 <input id="kitti-frame" value="000000" maxlength="6" style="width:7em"></label>
+  <pre id="kitti-command"></pre>
+  <p>完整逐帧表格：<code>poss_frames.csv</code>、<code>kitti_polar_frames.csv</code>，
+    原始报告路径见同目录 <code>README.txt</code>。</p>
+  <script src="/results.js"></script>
+  <script>
+    "use strict";
+    const r = window.RESULTS, get = id => document.getElementById(id);
+    const pct = x => x == null ? "—" : (100 * x).toFixed(2) + "%";
+    const rates = m => [m.precision, m.recall, m.f1,
+      m.fp + m.tn ? m.fp / (m.fp + m.tn) : null,
+      m.fn + m.tp ? m.fn / (m.fn + m.tp) : null];
+    function cells(row, values) {
+      for (const value of values) {
+        const cell = document.createElement("td");
+        cell.textContent = value; row.appendChild(cell);
+      }
+    }
+    for (const [name, count, m] of [
+      ["POSS 全点", r.poss.frames, r.poss.ground_segmentation],
+      ["POSS 有效范围", r.poss.frames, r.poss.ground_segmentation_in_algorithm_range],
+      ["KITTI 道路", r.kitti.frames, r.kitti.ground_segmentation],
+      ["KITTI 含 terrain", r.kitti.frames, r.kitti.ground_including_terrain],
+    ]) {
+      const tr = document.createElement("tr"); cells(tr, [name, count, ...rates(m).map(pct)]);
+      get("totals").appendChild(tr);
+    }
+    for (const sequence of [...new Set(r.poss_frames.map(f => f.sequence))]) {
+      const option = document.createElement("option"); option.value = sequence;
+      option.textContent = sequence; get("sequence").appendChild(option);
+    }
+    for (const frame of r.kitti_sample.frames) {
+      const a = document.createElement("a");
+      a.href = `/view/semantic_kitti/${r.kitti_sample.sequence}/index.html?frame=${frame}`;
+      a.textContent = `${r.kitti_sample.sequence}/${frame}`; a.style.marginRight = "12px";
+      get("kitti-samples").appendChild(a);
+    }
+    function showCommand() {
+      const seq = get("kitti-sequence").value, frame = get("kitti-frame").value;
+      get("kitti-command").textContent = /^[0-9]{2}$/.test(seq) && /^[0-9]{6}$/.test(frame)
+        ? `python3 pkgs/lidar_perception/modules/lidar_traversability/tools/export_dataset_viewer.py --dataset semantic_kitti --sequence ${seq} --start-frame ${frame} --output-dir /mnt/synology/tmp/kitti_view_${seq}_${frame}`
+        : "序列须为 2 位数字，帧号须为 6 位数字。";
+    }
+    get("kitti-sequence").oninput = showCommand;
+    get("kitti-frame").oninput = showCommand;
+    showCommand();
+    let page = 0;
+    function draw() {
+      const sequence = get("sequence").value, frame = get("frame").value.trim();
+      const sort = get("sort").value;
+      const filtered = r.poss_frames.filter(f => (!sequence || f.sequence === sequence) && f.frame.includes(frame));
+      if (sort !== "sequence") filtered.sort((a, b) => {
+        if (a[sort] == null) return b[sort] == null ? 0 : 1;
+        if (b[sort] == null) return -1;
+        return sort === "f1" ? a[sort] - b[sort] : b[sort] - a[sort];
+      });
+      page = Math.max(0, Math.min(page, Math.max(0, Math.ceil(filtered.length / 100) - 1)));
+      get("page").textContent = `${filtered.length} 帧，第 ${page + 1} / ${Math.max(1, Math.ceil(filtered.length / 100))} 页`;
+      get("frames").replaceChildren();
+      for (const f of filtered.slice(page * 100, page * 100 + 100)) {
+        const tr = document.createElement("tr"), first = document.createElement("td"), a = document.createElement("a");
+        a.href = `/view/semantic_poss/${f.sequence}/index.html?frame=${f.frame}`;
+        a.textContent = `${f.sequence}/${f.frame}`; first.appendChild(a); tr.appendChild(first);
+        cells(tr, [f.points, f.tp, f.fp, f.fn, f.tn, pct(f.f1), pct(f.fpr), pct(f.fnr)]);
+        get("frames").appendChild(tr);
+      }
+    }
+    for (const id of ["sequence", "frame", "sort"]) get(id).oninput = () => { page = 0; draw(); };
+    get("prev").onclick = () => { page--; draw(); };
+    get("next").onclick = () => { page++; draw(); };
+    draw();
+  </script>
+</body>
+</html>
