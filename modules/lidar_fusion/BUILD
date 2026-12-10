@@ -367,12 +367,11 @@ pkg_install(
 )
 
 runtime_module(
-    name = "module",
+    name = "lidar_fusion",
     components = [":liblidar_fusion_component.so"],
     files = {
         "conf/lidar_fusion.pb.txt": "conf/lidar_fusion/lidar_fusion.pb.txt",
         "runtime/lidar_fusion.dag": "dag/lidar_fusion/lidar_fusion.dag",
         "runtime/lidar_fusion.launch": "launch/lidar_fusion/lidar_fusion.launch",
     },
-    module_name = "lidar_fusion",
 )
