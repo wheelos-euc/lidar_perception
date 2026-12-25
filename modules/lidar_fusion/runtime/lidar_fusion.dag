@@ -1,5 +1,5 @@
 module_config {
-  module_library: "lib/components/lidar_fusion/liblidar_fusion_component.so"
+  module_library: "liblidar_fusion_component.so"
   timer_components {
     class_name: "LidarFusionComponent"
     config {

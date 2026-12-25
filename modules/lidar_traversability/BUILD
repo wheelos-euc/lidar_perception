@@ -1,4 +1,4 @@
-load("@core//runtime:runtime.bzl", "runtime_layout", "runtime_module")
+load("@core//runtime:runtime.bzl", "runtime_module", "runtime_product")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files", "strip_prefix")
 load("@rules_python//python:defs.bzl", "py_test")
@@ -116,10 +116,11 @@ runtime_module(
     },
 )
 
-runtime_layout(
+runtime_product(
     name = "diagnostic_runtime_test_layout",
     testonly = True,
     modules = [":lidar_traversability"],
+    python_runtime = [],
 )
 
 sh_test(

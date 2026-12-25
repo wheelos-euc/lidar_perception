@@ -17,7 +17,7 @@ import sys
 root = Path(sys.argv[1])
 for name in ("liblocalization_gravity_component.so",
              "libtraversability_diagnostic_component.so"):
-    ctypes.CDLL(str(root / "lib/components/lidar_traversability" / name),
+    ctypes.CDLL(str(root / "lib" / name),
                 mode=os.RTLD_NOW)
 
 tmp = Path(os.environ["TEST_TMPDIR"])
@@ -68,7 +68,7 @@ intensity_scale: 1
 dag = tmp / "synthetic-traversability.dag"
 dag.write_text(f"""
 module_config {{
-  module_library: "lidar_traversability/liblocalization_gravity_component.so"
+  module_library: "liblocalization_gravity_component.so"
   components {{
     class_name: "LocalizationGravityComponent"
     config {{
@@ -79,7 +79,7 @@ module_config {{
   }}
 }}
 module_config {{
-  module_library: "lidar_traversability/libtraversability_diagnostic_component.so"
+  module_library: "libtraversability_diagnostic_component.so"
   components {{
     class_name: "TraversabilityDiagnosticComponent"
     config {{
@@ -104,7 +104,7 @@ env.update({
 log = tmp / "mainboard.log"
 with log.open("w+") as stream:
     process = subprocess.Popen(
-        [str(root / "bin/commands/mainboard"), "-d", str(dag), "-p",
+        [str(root / "bin/mainboard"), "-d", str(dag), "-p",
          f"traversability_test_{os.getpid()}"],
         stdout=stream, stderr=subprocess.STDOUT, env=env)
     try:
